@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-
 import 'class/student.dart';
-
-// Import halaman lain
 import 'login.dart';
 import 'editprofile.dart';
 import 'detail_screen.dart';
@@ -13,27 +10,31 @@ import 'contact.dart';
 import 'request.dart';
 
 // Variabel Global untuk sesi user
-String active_user = "";
-String active_user_name = "";
+int activeUserId = 0;        
+String activeUserEmail = ""; 
+String activeUserName = "";
 
-Future<String> checkUser() async {
+
+Future<int> checkUser() async {
   final prefs = await SharedPreferences.getInstance();
-  String user_id = prefs.getString("user_id") ?? '';
-  active_user_name = prefs.getString("user_name") ?? 'Pengguna Aplikasi';
-  return user_id;
+  activeUserId = prefs.getInt("user_id") ?? 0;
+  activeUserEmail = prefs.getString("user_email") ?? '';
+  activeUserName = prefs.getString("user_name") ?? 'Pengguna Aplikasi';
+  return activeUserId;
 }
+
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  checkUser().then((String result) {
-    if (result == '') {
+  checkUser().then((int result) {
+    if (result == 0) {
       runApp(MyLogin());
     } else {
-      active_user = result;
       runApp(const MyApp());
     }
   });
 }
+
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -66,18 +67,17 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   List<Student> students = []; // List data mahasiswa
-  final String _displayEmail = active_user;
+  final String _displayEmail = activeUserEmail;
 
   @override
   void initState() {
     super.initState();
-    fetchStudents(); // Memanggil data saat inisialisasi
+    fetchStudents(); 
   }
 
   // Mengambil data dinamis dari PHP
   Future<void> fetchStudents() async {
-    // Sesuaikan URL dengan server bertigadb Anda
-    var url = Uri.parse("http://localhost/bertigadb/list_student.php");
+    var url = Uri.parse("http://localhost/bertigadb/list_student.php?active_user=$activeUserId");
 
     try {
       final response = await http.get(url);
@@ -89,14 +89,14 @@ class _MyHomePageState extends State<MyHomePage> {
           List<Student> tempList = [];
           for (var item in data['data']) {
             tempList.add(Student(
-              nrp: item['nrp'],
-              name: item['name'],
-              program: item['program'] ?? "Teknik Informatika",
-              bio: item['bio'] ?? "",
-              photoUrl: item['photoUrl'] ?? "https://i.pravatar.cc/150",
-            ));
+            id: int.parse(item['id'].toString()), // ✅ AMBIL ID
+            nrp: item['nrp'],
+            name: item['name'],
+            program: item['program'] ?? "Teknik Informatika",
+            bio: item['bio'] ?? "",
+            photoUrl: item['photoUrl'] ?? "https://i.pravatar.cc/150",
+          ));
           }
-
           setState(() {
             students = tempList;
           });
@@ -107,7 +107,6 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  // Card Student Rata Tengah
   Widget _buildStudentCard(Student student) {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -154,12 +153,14 @@ class _MyHomePageState extends State<MyHomePage> {
       ),
     );
   }
-
+// ===========================
+// FUNCTION LOGOUT
+// ===========================
   void doLogout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear(); 
-    active_user = "";
-    active_user_name = "";
+    activeUserEmail = "";
+    activeUserName = "";
     runApp(MyLogin()); 
   }
 
@@ -168,7 +169,7 @@ class _MyHomePageState extends State<MyHomePage> {
       child: Column(
         children: <Widget>[
           UserAccountsDrawerHeader(
-            accountName: Text(active_user_name),
+            accountName: Text(activeUserName),
             accountEmail: Text(_displayEmail),
             currentAccountPicture: const CircleAvatar(
               backgroundImage: NetworkImage("https://i.pravatar.cc/150"),

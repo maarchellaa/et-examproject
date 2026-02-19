@@ -1,8 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'main.dart'; // Import untuk mengakses variabel global active_user
+import 'main.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -12,11 +12,10 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  // Controller untuk input teks
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _bioController = TextEditingController();
   
-  // Pilihan Dropdown
+  String? _selectedProgram;
   List<String> programOptions = [
     'Teknik Informatika', 
     'Sistem Informasi', 
@@ -24,7 +23,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     'Lab Multimedia', 
     'Lab Jaringan'
   ];
-  String? _selectedProgram; 
 
   @override
   void initState() {
@@ -32,53 +30,55 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _loadProfileData();
   }
 
-  // Mengambil data awal dari SharedPreferences
+  // Memuat data dari SharedPreferences agar form terisi data saat ini 
   void _loadProfileData() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
       _nameController.text = prefs.getString("user_name") ?? ''; 
       _bioController.text = prefs.getString("user_bio") ?? '';
-      _selectedProgram = prefs.getString("user_program") ?? 'Teknik Informatika';
+      _selectedProgram = prefs.getString("user_program");
+      
+      if (_selectedProgram == null || !programOptions.contains(_selectedProgram)) {
+        _selectedProgram = programOptions[0];
+      }
     });
   }
 
-  // Fungsi untuk menyimpan data ke Database MySQL melalui PHP
+  // Fungsi menyimpan perubahan ke Database melalui PHP 
   void _saveProfile() async {
-    // Menampilkan loading indikator
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => const Center(child: CircularProgressIndicator()),
     );
 
-    // Ganti localhost ke 10.0.2.2 untuk emulator atau IP laptop untuk device asli
     var url = Uri.parse("http://localhost/bertigadb/edit_profile.php");
 
     try {
       final response = await http.post(url, body: {
-        "user_id": active_user, // Menggunakan Email/ID dari variabel global di main.dart
+        "user_email": activeUserEmail,
         "user_name": _nameController.text,
-        "user_program": _selectedProgram ?? 'Teknik Informatika',
+        "user_program": _selectedProgram,
         "user_bio": _bioController.text,
       });
 
-      // Tutup loading dialog
       if (!mounted) return;
       Navigator.pop(context);
 
       if (response.statusCode == 200) {
-        var data = jsonDecode(response.body);
+        var data = jsonDecode(response.body.trim());
         if (data['result'] == "success") {
-          // 1. Simpan perubahan secara lokal ke SharedPreferences
+          // 1. Simpan perubahan secara lokal 
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString("user_name", _nameController.text);
           await prefs.setString("user_program", _selectedProgram!);
           await prefs.setString("user_bio", _bioController.text);
           
-          // 2. Perbarui variabel global agar Drawer langsung berubah
-          active_user_name = _nameController.text; 
+          // 2. Perbarui variabel global agar UI (Drawer) langsung berubah
+          setState(() {
+            activeUserName = _nameController.text; 
+          });
 
-          // 3. Tampilkan dialog sukses
           _showSuccessDialog();
         } else {
           _showSnackBar("Gagal: ${data['message']}", Colors.red);
@@ -86,7 +86,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      Navigator.pop(context); // Tutup loading
+      Navigator.pop(context); 
       _showSnackBar("Kesalahan koneksi: $e", Colors.red);
     }
   }
@@ -98,12 +98,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       builder: (BuildContext dialogContext) {
         return AlertDialog(
           title: const Text('Berhasil'),
-          content: const Text('Profil Anda telah diperbarui di database.'),
+          content: const Text('Profil Anda telah diperbarui.'),
           actions: <Widget>[
             TextButton(
               child: const Text('OK'),
               onPressed: () {
-                Navigator.of(dialogContext).pop(); // Tutup Dialog
+                Navigator.of(dialogContext).pop(); 
                 Navigator.of(context).pop(true); // Kembali ke Home
               },
             ),
@@ -134,43 +134,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text('Informasi Profil', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Edit Informasi Akun', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const Divider(),
             const SizedBox(height: 10),
 
             _buildLabel('Nama Lengkap'),
-            _buildTextField(_nameController, 'Masukkan nama lengkap'),
+            TextField(controller: _nameController, decoration: const InputDecoration(border: OutlineInputBorder())),
             const SizedBox(height: 20),
 
             _buildLabel('Program/Lab'),
-            _buildDropdown(),
+            DropdownButtonFormField<String>(
+              value: _selectedProgram,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+              items: programOptions.map((String value) {
+                return DropdownMenuItem<String>(value: value, child: Text(value));
+              }).toList(),
+              onChanged: (newValue) => setState(() => _selectedProgram = newValue),
+            ),
             const SizedBox(height: 20),
 
             _buildLabel('Biografi'),
-            _buildBioField(_bioController, 'Tulis biografi Anda'),
+            TextField(
+              controller: _bioController, 
+              maxLines: 3, 
+              decoration: const InputDecoration(border: OutlineInputBorder())
+            ),
             const SizedBox(height: 40),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: primaryColor),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: Text('Batal', style: TextStyle(color: primaryColor)),
-                ),
-                const SizedBox(width: 10),
-                ElevatedButton(
-                  onPressed: _saveProfile,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: const Text('Simpan Perubahan', style: TextStyle(color: Colors.white)),
-                ),
-              ],
+            ElevatedButton(
+              onPressed: _saveProfile,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryColor,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+              ),
+              child: const Text('Simpan Perubahan', style: TextStyle(color: Colors.white, fontSize: 16)),
             ),
           ],
         ),
@@ -178,48 +175,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  // Widget Helper untuk UI
   Widget _buildLabel(String label) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8.0),
-      child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-    );
-  }
-
-  Widget _buildTextField(TextEditingController controller, String hint) {
-    return TextField(
-      controller: controller,
-      decoration: InputDecoration(border: const OutlineInputBorder(), hintText: hint),
-    );
-  }
-
-  Widget _buildBioField(TextEditingController controller, String hint) {
-    return TextField(
-      controller: controller,
-      maxLines: 4,
-      decoration: InputDecoration(border: const OutlineInputBorder(), hintText: hint),
-    );
-  }
-
-  Widget _buildDropdown() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey),
-        borderRadius: BorderRadius.circular(4.0),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _selectedProgram,
-          isExpanded: true,
-          onChanged: (String? newValue) {
-            setState(() => _selectedProgram = newValue);
-          },
-          items: programOptions.map<DropdownMenuItem<String>>((String value) {
-            return DropdownMenuItem<String>(value: value, child: Text(value));
-          }).toList(),
-        ),
-      ),
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
     );
   }
 }

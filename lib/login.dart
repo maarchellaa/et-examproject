@@ -3,14 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'main.dart';
-import 'register.dart'; // Pastikan sudah membuat file register.dart
+import 'register.dart';
 
 class MyLogin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Login',
-      theme: ThemeData(primarySwatch: Colors.blue),
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1A1A30)),
+        useMaterial3: true,
+      ),
       home: Login(),
     );
   }
@@ -24,91 +28,103 @@ class Login extends StatefulWidget {
 class _LoginState extends State<Login> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  String _error_login = "";
+  String _errorLogin = "";
 
   void doLogin() async {
-    // 💡 Gunakan 10.0.2.2 untuk emulator atau IP Laptop untuk HP fisik
     var url = Uri.parse("http://localhost/bertigadb/login.php"); 
     
     try {
       final response = await http.post(url, body: {
-        'user_id': _emailController.text, 
+        'user_email': _emailController.text,
         'user_password': _passwordController.text
       });
 
       if (response.statusCode == 200) {
-        Map json = jsonDecode(response.body);
-        if (json['result'] == 'success') {
+        var data = jsonDecode(response.body.trim()); 
+        
+        if (data['result'] == 'success') {
           final prefs = await SharedPreferences.getInstance();
-          prefs.setString("user_id", _emailController.text);
-          prefs.setString("user_name", json['user_name']);
           
-          // Memperbarui variabel global di main.dart jika ada
-          active_user = _emailController.text;
-          active_user_name = json['user_name'];
+          // Simpan user_id (int) dan data lainnya ke SharedPreferences 
+          await prefs.setInt("user_id", int.parse(data['user_id'].toString()));
+          await prefs.setString("user_name", data['user_name']);
+          await prefs.setString("user_email", data['user_email']);
 
-          main(); // Berpindah ke Home
+          // Update variabel global di main.dart
+          activeUserEmail = data['user_email']; 
+          activeUserName = data['user_name'];
+
+          if (!mounted) return;
+          main(); 
         } else {
           setState(() {
-            _error_login = json['message'] ?? "ID atau Password salah";
+            _errorLogin = data['message'] ?? "Email atau Password salah";
           });
         }
       } else {
-        setState(() => _error_login = "Gagal terhubung ke server");
+        setState(() => _errorLogin = "Gagal terhubung ke server");
       }
     } catch (e) {
-      setState(() => _error_login = "Error: $e");
+      setState(() => _errorLogin = "Error: $e");
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Login')),
-      body: SingleChildScrollView(
-        child: Container(
-          margin: EdgeInsets.all(20),
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(width: 1, color: Colors.grey.shade300),
-            color: Colors.white,
-            boxShadow: [BoxShadow(blurRadius: 5, color: Colors.grey.shade200)]
-          ),
-          child: Column(
-            children: [
-              Text('Login', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              SizedBox(height: 20),
-              TextField(
-                controller: _emailController,
-                decoration: InputDecoration(border: OutlineInputBorder(), labelText: 'Email'),
+      appBar: AppBar(
+        title: const Text('Login Mahasiswa', style: TextStyle(color: Colors.white)),
+        backgroundColor: const Color(0xFF1A1A30),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            child: Padding(
+              padding: const EdgeInsets.all(25),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Selamat Datang', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 25),
+                  TextField(
+                    controller: _emailController,
+                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Email'),
+                  ),
+                  const SizedBox(height: 15),
+                  TextField(
+                    controller: _passwordController,
+                    obscureText: true,
+                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Password'),
+                  ),
+                  if (_errorLogin.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 15),
+                      child: Text(_errorLogin, style: const TextStyle(color: Colors.red)),
+                    ),
+                  const SizedBox(height: 25),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: doLogin,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1A1A30),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Login', style: TextStyle(fontSize: 18, color: Colors.white)),
+                    ),
+                  ),
+                  const SizedBox(height: 15),
+                  TextButton(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (c) => Register())),
+                    child: const Text('Belum punya akun? Register di sini'),
+                  )
+                ],
               ),
-              SizedBox(height: 15),
-              TextField(
-                controller: _passwordController,
-                obscureText: true,
-                decoration: InputDecoration(border: OutlineInputBorder(), labelText: 'Password'),
-              ),
-              if (_error_login.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.all(8.0),
-                  child: Text(_error_login, style: TextStyle(color: Colors.red)),
-                ),
-              SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: doLogin,
-                  style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF1A1A30)),
-                  child: Text('Login', style: TextStyle(fontSize: 20, color: Colors.white)),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (c) => Register())),
-                child: Text('Belum punya akun? Register di sini'),
-              )
-            ],
+            ),
           ),
         ),
       ),

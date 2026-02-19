@@ -1,42 +1,84 @@
 import 'package:flutter/material.dart';
-import 'class/student.dart'; 
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'class/student.dart';
+import 'main.dart'; // Penting: untuk mengakses variabel global active_user
 
 class DetailScreen extends StatelessWidget {
   final Student student;
-  
+
   const DetailScreen({super.key, required this.student});
 
-// ALERT ' BERHASIL BLABLA ' 
+  // ==========================================
+  // FUNGSI KIRIM PERMINTAAN KE DATABASE (API)
+  // ==========================================
+  void _addFriend(BuildContext context) async {
+  var url = Uri.parse("http://localhost/bertigadb/add_friend.php");
+
+  try {
+    final response = await http.post(url, 
+    body: {
+  "user_id_pengirim": activeUserId.toString(),
+  "user_id_penerima": student.id.toString(),
+  }
+    );
+
+    if (response.statusCode == 200) {
+      // Hilangkan spasi atau karakter aneh di awal/akhir respons
+      String responseBody = response.body.trim();
+      var data = jsonDecode(responseBody);
+      
+      if (data['result'] == "success") {
+        // Tampilkan dialog sukses sesuai instruksi UAS
+        _showAddFriendDialog(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Gagal: ${data['message']}"))
+        );
+      }
+    }
+  } catch (e) {
+    // Menampilkan error jika format JSON masih salah
+    debugPrint("Error detail: $e");
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Kesalahan format data server"))
+    );
+  }
+}
+  void _showSnackBar(BuildContext context, String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg)),
+    );
+  }
+
+  // ==========================================
+  // DIALOG SUKSES (SESUAI INSTRUKSI UAS)
+  // ==========================================
   void _showAddFriendDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          contentPadding: const EdgeInsets.only(top: 20, left: 24, right: 24, bottom: 10),
-          title: const Text('Berhasil', textAlign: TextAlign.center, style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                '${student.name} berhasil ditambahkan sebagai teman!',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 15),
-            ],
+          title: const Text(
+            'Berhasil',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            'Permintaan pertemanan berhasil dikirim ke ${student.name}',
+            textAlign: TextAlign.center,
           ),
           actions: <Widget>[
             Center(
               child: TextButton(
                 style: TextButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary, 
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
                 ),
                 child: const Text('OK', style: TextStyle(color: Colors.white)),
-                onPressed: () {
-                  Navigator.of(dialogContext).pop(); 
-                },
+                onPressed: () => Navigator.of(dialogContext).pop(),
               ),
             ),
           ],
@@ -44,10 +86,11 @@ class DetailScreen extends StatelessWidget {
       },
     );
   }
-// BUAT HIAS UI LABEL NYA
+
+  // Helper UI untuk Baris Informasi
   Widget _buildInfoRow(String label, String value) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start, 
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
@@ -73,37 +116,31 @@ class DetailScreen extends StatelessWidget {
         backgroundColor: primaryColor,
         iconTheme: const IconThemeData(color: Colors.white),
       ),
-      backgroundColor: Colors.grey.shade100, 
-      
+      backgroundColor: Colors.grey.shade100,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch, 
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            
-            //BAGIAN ISI DETAIL NYA
+            // CARD FOTO DAN NAMA
             Card(
               elevation: 0,
-              margin: EdgeInsets.zero,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Center(
                   child: Column(
                     children: [
-                      // FOTO
                       CircleAvatar(
                         radius: 60,
                         backgroundImage: NetworkImage(student.photoUrl),
                       ),
                       const SizedBox(height: 20),
-                      //NAMA
                       Text(
                         student.name,
                         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 5),
-                      // NRP 
                       Text(
                         'NRP: ${student.nrp}',
                         style: TextStyle(fontSize: 15, color: Colors.grey[600]),
@@ -113,10 +150,8 @@ class DetailScreen extends StatelessWidget {
                 ),
               ),
             ),
-
             const SizedBox(height: 16),
-
-            //BAGIAN INFORMASI
+            // CARD INFORMASI TAMBAHAN
             Card(
               elevation: 2,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -125,14 +160,9 @@ class DetailScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // PROGRAM
                     _buildInfoRow('Program/Lab', student.program),
-                    
-              
                     Divider(color: Colors.grey.shade300, height: 1),
                     const SizedBox(height: 15),
-
-                    // BIOGRAFI
                     _buildInfoRow('Biografi', student.bio),
                   ],
                 ),
@@ -141,9 +171,9 @@ class DetailScreen extends StatelessWidget {
           ],
         ),
       ),
-      
+      // FLOATING ACTION BUTTON UNTUK ADD FRIEND
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddFriendDialog(context),
+        onPressed: () => _addFriend(context),
         backgroundColor: primaryColor,
         shape: const CircleBorder(),
         child: const Icon(
